@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Login - JobApp</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body class="login-body">
+<div class="login-card">
+    <h1>JobApp Login</h1>
+    <p class="muted">Use admin credentials to manage jobs.</p>
+    <p id="loginMsg" class="msg"></p>
+    <form method="post" action="/login" class="form-grid">
+        <label>Username
+            <input type="text" name="username" required>
+        </label>
+        <label>Password
+            <input type="password" name="password" required>
+        </label>
+        <button type="submit" class="btn btn-primary">Login</button>
+    </form>
+</div>
+<script>
+    const params = new URLSearchParams(window.location.search);
+    const msg = document.getElementById('loginMsg');
+    if (params.get('error')) { msg.textContent = 'Invalid username or password.'; msg.className = 'msg error'; }
+    if (params.get('logout')) { msg.textContent = 'You have been logged out.'; msg.className = 'msg success'; }
+</script>
+</body>
+</html>

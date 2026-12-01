@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>JobApp - Jobs</title>
+    <link rel="stylesheet" href="/css/style.css">
+</head>
+<body>
+<nav class="navbar">
+    <div class="brand">JobApp Portal</div>
+    <div class="nav-links">
+        <a href="/index.html">Jobs</a>
+        <button id="logoutBtn" class="btn btn-light">Logout</button>
+    </div>
+</nav>
+
+<main class="container">
+    <section class="panel">
+        <h2 id="formTitle">Add Job</h2>
+        <p id="message" class="msg"></p>
+        <form id="jobForm" class="form-grid">
+            <input type="hidden" id="postId">
+            <label>Post Profile
+                <input type="text" id="postProfile" required>
+            </label>
+            <label>Description
+                <textarea id="postDesc" rows="3" required></textarea>
+            </label>
+            <label>Required Experience (years)
+                <input type="number" id="reqExperience" min="0" required>
+            </label>
+            <label>Tech Stack (comma separated)
+                <input type="text" id="postTechStack" placeholder="Java, Spring Boot, MySQL" required>
+            </label>
+            <div class="form-actions">
+                <button type="submit" class="btn btn-primary" id="saveBtn">Add Job</button>
+                <button type="button" class="btn" id="cancelBtn" style="display:none;">Cancel Edit</button>
+            </div>
+        </form>
+    </section>
+
+    <section class="panel">
+        <h2>All Jobs</h2>
+        <div class="table-wrap">
+            <table>
+                <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Profile</th>
+                    <th>Description</th>
+                    <th>Exp</th>
+                    <th>Tech Stack</th>
+                    <th>Actions</th>
+                </tr>
+                </thead>
+                <tbody id="jobsBody">
+                <tr><td colspan="6">Loading...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+</main>
+
+<script src="/js/app.js"></script>
+</body>
+</html>
