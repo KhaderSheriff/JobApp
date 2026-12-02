@@ -1,0 +1,305 @@
+========================================================
+ JobApp API - Postman Testing Reference
+========================================================
+
+Base URL : http://localhost:8080
+Auth     : JWT access token in header:  Authorization: Bearer <accessToken>
+Content  : application/json
+
+Dev login: username = admin, password = admin123
+
+Postman variables (create these in an Environment):
+  baseUrl       = http://localhost:8080
+  accessToken   = (set after login)
+  refreshToken  = (set after login)
+
+Quick tip: in Postman, open a request -> "Tests" tab and paste the snippet
+shown in section 1 to auto-save tokens into your environment.
+
+--------------------------------------------------------
+ RECOMMENDED TEST ORDER
+--------------------------------------------------------
+1. POST /api/auth/login         -> get accessToken + refreshToken
+2. GET  /api/jobs               -> protected endpoint (send accessToken)
+3. POST /api/jobs               -> create a job
+4. GET  /api/jobs/{id}          -> read the created job
+5. PUT  /api/jobs/{id}          -> update it
+6. DELETE /api/jobs/{id}        -> delete it
+7. POST /api/auth/refresh       -> get a new token pair (access expires in 15 min)
+8. POST /api/auth/logout        -> revoke the refresh token
+
+
+========================================================
+ 1. AUTHENTICATION
+========================================================
+
+--- 1.1 Login ---
+Method : POST
+URL    : {{baseUrl}}/api/auth/login
+Headers: Content-Type: application/json
+Auth   : none (public)
+Body (raw JSON):
+{
+  "username": "admin",
+  "password": "admin123"
+}
+
+Success 200:
+{
+  "accessToken": "eyJ...",
+  "refreshToken": "eyJ...",
+  "tokenType": "Bearer",
+  "expiresIn": 900,
+  "refreshExpiresIn": 604800
+}
+
+Errors:
+  400 - missing/blank username or password (validation)
+  401 - wrong credentials
+
+Postman "Tests" snippet (auto-save tokens):
+  const data = pm.response.json();
+  pm.environment.set("accessToken", data.accessToken);
+  pm.environment.set("refreshToken", data.refreshToken);
+
+curl (bash / Git Bash):
+  curl -X POST http://localhost:8080/api/auth/login \
+    -H "Content-Type: application/json" \
+    -d "{\"username\":\"admin\",\"password\":\"admin123\"}"
+
+curl (Windows cmd):
+  curl -X POST http://localhost:8080/api/auth/login -H "Content-Type: application/json" -d "{\"username\":\"admin\",\"password\":\"admin123\"}"
+
+
+--- 1.2 Refresh tokens ---
+Method : POST
+URL    : {{baseUrl}}/api/auth/refresh
+Headers: Content-Type: application/json
+Auth   : none (public) - the refresh token is in the body
+Body (raw JSON):
+{
+  "refreshToken": "{{refreshToken}}"
+}
+
+Success 200: same shape as login (NEW accessToken + NEW refreshToken).
+NOTE: refresh tokens ROTATE. The old refreshToken is revoked after use.
+      Calling refresh again with the old one returns 401.
+
+Errors:
+  400 - blank refreshToken
+  401 - invalid / expired / revoked refresh token
+  401 - an access token sent here (wrong token type)
+
+Postman "Tests" snippet to store the new pair:
+  const data = pm.response.json();
+  pm.environment.set("accessToken", data.accessToken);
+  pm.environment.set("refreshToken", data.refreshToken);
+
+curl (bash):
+  curl -X POST http://localhost:8080/api/auth/refresh \
+    -H "Content-Type: application/json" \
+    -d "{\"refreshToken\":\"<PASTE_REFRESH_TOKEN>\"}"
+
+
+--- 1.3 Logout (revoke refresh token) ---
+Method : POST
+URL    : {{baseUrl}}/api/auth/logout
+Headers: Content-Type: application/json
+Auth   : none (public)
+Body (raw JSON):
+{
+  "refreshToken": "{{refreshToken}}"
+}
+
+Success 204: No Content (token revoked; discard local tokens)
+After this, POST /api/auth/refresh with that token returns 401.
+
+curl (bash):
+  curl -X POST http://localhost:8080/api/auth/logout \
+    -H "Content-Type: application/json" \
+    -d "{\"refreshToken\":\"<PASTE_REFRESH_TOKEN>\"}"
+
+
+========================================================
+ 2. JOB POSTS (all require Authorization: Bearer <accessToken>)
+========================================================
+Header on every request:
+  Authorization: Bearer {{accessToken}}
+
+Job object shape (response):
+{
+  "postId": 1,
+  "postProfile": "Java Developer",
+  "postDesc": "Backend role",
+  "reqExperience": 2,
+  "postTechStack": ["Java", "Spring Boot"]
+}
+
+Validation rules (request body):
+  postProfile    : required, not blank
+  postDesc       : required, not blank, max 1000 chars
+  reqExperience  : required, >= 0
+  postTechStack  : required, at least one entry
+
+
+--- 2.1 Get all jobs ---
+Method : GET
+URL    : {{baseUrl}}/api/jobs
+Auth   : Bearer accessToken
+Body   : none
+
+Success 200: [ {job}, {job}, ... ]  (empty array [] if none)
+Errors: 401 - missing/expired/invalid access token (or a refresh token)
+
+curl (bash):
+  curl http://localhost:8080/api/jobs -H "Authorization: Bearer <ACCESS_TOKEN>"
+
+
+--- 2.2 Get one job ---
+Method : GET
+URL    : {{baseUrl}}/api/jobs/{id}      e.g. /api/jobs/1
+Auth   : Bearer accessToken
+Body   : none
+
+Success 200: {job}
+Errors:
+  401 - unauthorized
+  404 - no job with that id
+
+curl (bash):
+  curl http://localhost:8080/api/jobs/1 -H "Authorization: Bearer <ACCESS_TOKEN>"
+
+
+--- 2.3 Create a job ---
+Method : POST
+URL    : {{baseUrl}}/api/jobs
+Headers: Authorization: Bearer {{accessToken}}
+         Content-Type: application/json
+Body (raw JSON):
+{
+  "postProfile": "Java Developer",
+  "postDesc": "Build backend services with Spring Boot.",
+  "reqExperience": 2,
+  "postTechStack": ["Java", "Spring Boot", "MySQL"]
+}
+
+Success 201: {job with postId}
+Errors:
+  400 - validation failed (see error shape below)
+  401 - unauthorized
+
+curl (bash):
+  curl -X POST http://localhost:8080/api/jobs \
+    -H "Authorization: Bearer <ACCESS_TOKEN>" \
+    -H "Content-Type: application/json" \
+    -d "{\"postProfile\":\"Java Developer\",\"postDesc\":\"Build backend services\",\"reqExperience\":2,\"postTechStack\":[\"Java\",\"Spring Boot\"]}"
+
+
+--- 2.4 Update a job (full update) ---
+Method : PUT
+URL    : {{baseUrl}}/api/jobs/{id}
+Headers: Authorization: Bearer {{accessToken}}
+         Content-Type: application/json
+Body (raw JSON):
+{
+  "postProfile": "Senior Java Developer",
+  "postDesc": "Lead backend development.",
+  "reqExperience": 5,
+  "postTechStack": ["Java", "Spring Boot", "Docker"]
+}
+
+Success 200: {updated job}
+Errors:
+  400 - validation failed
+  401 - unauthorized
+  404 - no job with that id
+
+curl (bash):
+  curl -X PUT http://localhost:8080/api/jobs/1 \
+    -H "Authorization: Bearer <ACCESS_TOKEN>" \
+    -H "Content-Type: application/json" \
+    -d "{\"postProfile\":\"Senior Java Developer\",\"postDesc\":\"Lead backend\",\"reqExperience\":5,\"postTechStack\":[\"Java\",\"Docker\"]}"
+
+
+--- 2.5 Delete a job ---
+Method : DELETE
+URL    : {{baseUrl}}/api/jobs/{id}
+Auth   : Bearer accessToken
+Body   : none
+
+Success 204: No Content
+Errors:
+  401 - unauthorized
+  404 - no job with that id
+
+curl (bash):
+  curl -X DELETE http://localhost:8080/api/jobs/1 -H "Authorization: Bearer <ACCESS_TOKEN>"
+
+
+========================================================
+ 3. ERROR RESPONSE SHAPES
+========================================================
+
+Validation error (400):
+{
+  "timestamp": "2026-12-02T10:00:00",
+  "status": 400,
+  "error": "Bad Request",
+  "message": "Validation failed",
+  "path": "/api/jobs",
+  "fieldErrors": {
+    "postProfile": "Post profile is required",
+    "postTechStack": "At least one tech stack is required"
+  }
+}
+
+Unauthorized (401) - protected endpoint without a valid access token:
+{
+  "timestamp": "2026-12-02T10:00:00",
+  "status": 401,
+  "error": "Unauthorized",
+  "message": "Authentication required",
+  "path": "/api/jobs"
+}
+
+Invalid login / invalid refresh (401):
+{
+  "timestamp": "2026-12-02T10:00:00",
+  "status": 401,
+  "error": "Unauthorized",
+  "message": "Invalid username or password",
+  "path": "/api/auth/login"
+}
+
+
+========================================================
+ 4. TOKEN NOTES
+========================================================
+- Access token lifetime  : 15 minutes (expiresIn = 900)
+- Refresh token lifetime : 7 days    (refreshExpiresIn = 604800)
+- Both tokens are signed JWT (HS256) and share the same secret.
+- They are distinguished by a "token_type" claim:
+    access  token -> token_type = ACCESS
+    refresh token -> token_type = REFRESH
+- A refresh token CANNOT call /api/jobs (401, wrong token type).
+- An access token CANNOT be used at /api/auth/refresh (401, wrong token type).
+- Refresh rotates: after a successful refresh, the previous refresh token is
+  revoked. Always store and use the newest refresh token.
+- On 401 from a protected endpoint, call /api/auth/refresh, then retry with the
+  new access token. If refresh also returns 401, log in again.
+
+
+========================================================
+ 5. ENDPOINT SUMMARY
+========================================================
+Public:
+  POST   /api/auth/login      -> 200 tokens / 400 / 401
+  POST   /api/auth/refresh    -> 200 tokens / 400 / 401
+  POST   /api/auth/logout     -> 204
+
+Protected (Authorization: Bearer <accessToken>):
+  GET    /api/jobs            -> 200 list / 401
+  GET    /api/jobs/{id}       -> 200 / 401 / 404
+  POST   /api/jobs            -> 201 / 400 / 401
+  PUT    /api/jobs/{id}       -> 200 / 400 / 401 / 404
+  DELETE /api/jobs/{id}       -> 204 / 401 / 404
