@@ -1,4 +1,6 @@
 const apiUrl = '/api/jobs';
+const TOKEN_KEY = 'jobapp_token';
+
 const jobsBody = document.getElementById('jobsBody');
 const jobForm = document.getElementById('jobForm');
 const messageEl = document.getElementById('message');
@@ -7,9 +9,25 @@ const saveBtn = document.getElementById('saveBtn');
 const cancelBtn = document.getElementById('cancelBtn');
 const logoutBtn = document.getElementById('logoutBtn');
 
-function getCsrfToken() {
-    const match = document.cookie.match(/XSRF-TOKEN=([^;]+)/);
-    return match ? decodeURIComponent(match[1]) : '';
+function getToken() {
+    return localStorage.getItem(TOKEN_KEY);
+}
+
+function redirectToLogin() {
+    localStorage.removeItem(TOKEN_KEY);
+    window.location.href = '/login.html';
+}
+
+function authHeaders(extra = {}) {
+    return { ...extra, 'Authorization': 'Bearer ' + getToken() };
+}
+
+function handleUnauthorized(response) {
+    if (response.status === 401 || response.status === 403) {
+        redirectToLogin();
+        return true;
+    }
+    return false;
 }
 
 function showMessage(text, type = 'success') {
@@ -44,11 +62,8 @@ function resetForm() {
 async function loadJobs() {
     jobsBody.innerHTML = '<tr><td colspan="6">Loading...</td></tr>';
     try {
-        const response = await fetch(apiUrl, { credentials: 'same-origin' });
-        if (response.status === 401 || response.status === 403) {
-            window.location.href = '/login.html';
-            return;
-        }
+        const response = await fetch(apiUrl, { headers: authHeaders() });
+        if (handleUnauthorized(response)) return;
         if (!response.ok) {
             throw new Error('Failed to load jobs');
         }
@@ -108,14 +123,11 @@ async function saveJob(event) {
     try {
         const response = await fetch(url, {
             method: method,
-            credentials: 'same-origin',
-            headers: {
-                'Content-Type': 'application/json',
-                'X-XSRF-TOKEN': getCsrfToken()
-            },
+            headers: authHeaders({ 'Content-Type': 'application/json' }),
             body: JSON.stringify(data)
         });
 
+        if (handleUnauthorized(response)) return;
         if (!response.ok) {
             const text = await response.text();
             throw new Error(text || 'Failed to save job');
@@ -132,7 +144,8 @@ async function saveJob(event) {
 async function editJob(id) {
     clearMessage();
     try {
-        const response = await fetch(`${apiUrl}/${id}`, { credentials: 'same-origin' });
+        const response = await fetch(`${apiUrl}/${id}`, { headers: authHeaders() });
+        if (handleUnauthorized(response)) return;
         if (!response.ok) {
             throw new Error('Could not load job details');
         }
@@ -159,11 +172,9 @@ async function deleteJob(id) {
     try {
         const response = await fetch(`${apiUrl}/${id}`, {
             method: 'DELETE',
-            credentials: 'same-origin',
-            headers: {
-                'X-XSRF-TOKEN': getCsrfToken()
-            }
+            headers: authHeaders()
         });
+        if (handleUnauthorized(response)) return;
         if (!response.ok) {
             throw new Error('Failed to delete job');
         }
@@ -189,13 +200,13 @@ jobsBody.addEventListener('click', (event) => {
 jobForm.addEventListener('submit', saveJob);
 cancelBtn.addEventListener('click', () => { resetForm(); clearMessage(); });
 
-logoutBtn.addEventListener('click', async () => {
-    await fetch('/logout', {
-        method: 'POST',
-        credentials: 'same-origin',
-        headers: { 'X-XSRF-TOKEN': getCsrfToken() }
-    });
+logoutBtn.addEventListener('click', () => {
+    localStorage.removeItem(TOKEN_KEY);
     window.location.href = '/login.html?logout=true';
 });
 
-loadJobs();
+if (!getToken()) {
+    redirectToLogin();
+} else {
+    loadJobs();
+}

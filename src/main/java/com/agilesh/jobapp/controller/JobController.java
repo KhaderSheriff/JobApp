@@ -1,4 +1,4 @@
-package com.agilesh.jobapp;
+package com.agilesh.jobapp.controller;
 
 import java.util.List;
 

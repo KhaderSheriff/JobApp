@@ -3,7 +3,6 @@ package com.agilesh.jobapp;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
-import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.csrf;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -57,6 +56,12 @@ class JobControllerTest {
     }
 
     @Test
+    void getAllJobs_shouldReturnUnauthorizedWithoutAuth() throws Exception {
+        mockMvc.perform(get("/api/jobs"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
     @WithMockUser(username = "admin", roles = "ADMIN")
     void addJob_shouldReturnCreated() throws Exception {
         JobPostResponseDTO saved = new JobPostResponseDTO(1, "Java Developer", "Backend role", 2,
@@ -73,7 +78,6 @@ class JobControllerTest {
                 """;
 
         mockMvc.perform(post("/api/jobs")
-                        .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
                 .andExpect(status().isCreated())
@@ -95,7 +99,6 @@ class JobControllerTest {
                 """;
 
         mockMvc.perform(put("/api/jobs/99")
-                        .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
                 .andExpect(status().isNotFound());
@@ -114,7 +117,6 @@ class JobControllerTest {
                 """;
 
         mockMvc.perform(post("/api/jobs")
-                        .with(csrf())
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
                 .andExpect(status().isBadRequest())

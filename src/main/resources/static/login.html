@@ -11,12 +11,12 @@
     <h1>JobApp Login</h1>
     <p class="muted">Use admin credentials to manage jobs.</p>
     <p id="loginMsg" class="msg"></p>
-    <form method="post" action="/login" class="form-grid">
+    <form id="loginForm" class="form-grid">
         <label>Username
-            <input type="text" name="username" required>
+            <input type="text" id="username" name="username" required>
         </label>
         <label>Password
-            <input type="password" name="password" required>
+            <input type="password" id="password" name="password" required>
         </label>
         <button type="submit" class="btn btn-primary">Login</button>
     </form>
@@ -26,6 +26,34 @@
     const msg = document.getElementById('loginMsg');
     if (params.get('error')) { msg.textContent = 'Invalid username or password.'; msg.className = 'msg error'; }
     if (params.get('logout')) { msg.textContent = 'You have been logged out.'; msg.className = 'msg success'; }
+
+    document.getElementById('loginForm').addEventListener('submit', async (event) => {
+        event.preventDefault();
+        msg.textContent = '';
+        msg.className = 'msg';
+
+        const username = document.getElementById('username').value.trim();
+        const password = document.getElementById('password').value;
+
+        try {
+            const response = await fetch('/api/auth/login', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ username, password })
+            });
+
+            if (!response.ok) {
+                throw new Error('Invalid username or password.');
+            }
+
+            const data = await response.json();
+            localStorage.setItem('jobapp_token', data.token);
+            window.location.href = '/index.html';
+        } catch (error) {
+            msg.textContent = error.message;
+            msg.className = 'msg error';
+        }
+    });
 </script>
 </body>
 </html>
