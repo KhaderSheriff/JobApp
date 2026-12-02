@@ -12,29 +12,31 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.Table;
 import lombok.AllArgsConstructor;
-import lombok.Data;
+import lombok.Getter;
 import lombok.NoArgsConstructor;
+import lombok.Setter;
 
-@Data
+@Getter
+@Setter
 @NoArgsConstructor
 @AllArgsConstructor
 @Entity
 @Table(name = "job_post")
 public class JobPost {
 
-    @Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Integer postId;
+	@Id
+	@GeneratedValue(strategy = GenerationType.IDENTITY)
+	private Integer postId;
 
-    private String postProfile;
+	private String postProfile;
 
-    @Column(length = 1000)
-    private String postDesc;
+	@Column(length = 1000)
+	private String postDesc;
 
-    private Integer reqExperience;
+	private Integer reqExperience;
 
-    @ElementCollection
-    @CollectionTable(name = "job_post_tech_stack", joinColumns = @JoinColumn(name = "post_id"))
-    @Column(name = "tech")
-    private List<String> postTechStack;
+	@ElementCollection
+	@CollectionTable(name = "job_post_tech_stack", joinColumns = @JoinColumn(name = "post_id"))
+	@Column(name = "tech")
+	private List<String> postTechStack;
 }

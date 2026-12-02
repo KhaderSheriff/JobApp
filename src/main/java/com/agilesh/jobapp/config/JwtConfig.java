@@ -21,57 +21,58 @@ import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationConverter;
 import org.springframework.security.oauth2.server.resource.authentication.JwtGrantedAuthoritiesConverter;
 
-import com.agilesh.jobapp.security.JwtTokenTypeValidator;
-import com.agilesh.jobapp.token.TokenType;
+import com.agilesh.jobapp.security.jwt.JwtTokenTypeValidator;
+import com.agilesh.jobapp.security.jwt.TokenType;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
 
 @Configuration
 public class JwtConfig {
 
-    @Value("${app.jwt.secret}")
-    private String secret;
+	@Bean
+	public SecretKey jwtSecretKey(@Value("${app.jwt.secret}") String secret) {
+		byte[] keyBytes = Base64.getDecoder().decode(secret);
+		if (keyBytes.length < 32) {
+			throw new IllegalStateException("app.jwt.secret must decode to at least 32 bytes for HS256");
+		}
+		return new SecretKeySpec(keyBytes, "HmacSHA256");
+	}
 
-    @Bean
-    public SecretKey jwtSecretKey() {
-        byte[] keyBytes = Base64.getDecoder().decode(secret);
-        return new SecretKeySpec(keyBytes, "HmacSHA256");
-    }
+	@Bean
+	public JwtEncoder jwtEncoder(SecretKey jwtSecretKey) {
+		return new NimbusJwtEncoder(new ImmutableSecret<>(jwtSecretKey));
+	}
 
-    @Bean
-    public JwtEncoder jwtEncoder(SecretKey jwtSecretKey) {
-        return new NimbusJwtEncoder(new ImmutableSecret<>(jwtSecretKey));
-    }
+	@Bean
+	@Primary
+	public JwtDecoder accessTokenDecoder(SecretKey jwtSecretKey, @Value("${app.jwt.issuer}") String issuer) {
+		return buildDecoder(jwtSecretKey, issuer, TokenType.ACCESS);
+	}
 
-    @Bean
-    @Primary
-    public JwtDecoder accessTokenDecoder(SecretKey jwtSecretKey) {
-        return buildDecoder(jwtSecretKey, TokenType.ACCESS);
-    }
+	@Bean
+	public JwtDecoder refreshTokenDecoder(SecretKey jwtSecretKey, @Value("${app.jwt.issuer}") String issuer) {
+		return buildDecoder(jwtSecretKey, issuer, TokenType.REFRESH);
+	}
 
-    @Bean
-    public JwtDecoder refreshTokenDecoder(SecretKey jwtSecretKey) {
-        return buildDecoder(jwtSecretKey, TokenType.REFRESH);
-    }
+	@Bean
+	public JwtAuthenticationConverter jwtAuthenticationConverter() {
+		JwtGrantedAuthoritiesConverter authoritiesConverter = new JwtGrantedAuthoritiesConverter();
+		authoritiesConverter.setAuthoritiesClaimName("roles");
+		authoritiesConverter.setAuthorityPrefix("");
 
-    private JwtDecoder buildDecoder(SecretKey jwtSecretKey, TokenType tokenType) {
-        NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(jwtSecretKey)
-                .macAlgorithm(MacAlgorithm.HS256)
-                .build();
-        OAuth2TokenValidator<Jwt> validator = new DelegatingOAuth2TokenValidator<>(
-                JwtValidators.createDefault(),
-                new JwtTokenTypeValidator(tokenType));
-        decoder.setJwtValidator(validator);
-        return decoder;
-    }
+		JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
+		converter.setJwtGrantedAuthoritiesConverter(authoritiesConverter);
+		return converter;
+	}
 
-    @Bean
-    public JwtAuthenticationConverter jwtAuthenticationConverter() {
-        JwtGrantedAuthoritiesConverter authoritiesConverter = new JwtGrantedAuthoritiesConverter();
-        authoritiesConverter.setAuthoritiesClaimName("roles");
-        authoritiesConverter.setAuthorityPrefix("");
+	private JwtDecoder buildDecoder(SecretKey jwtSecretKey, String issuer, TokenType tokenType) {
+		NimbusJwtDecoder decoder = NimbusJwtDecoder.withSecretKey(jwtSecretKey)
+				.macAlgorithm(MacAlgorithm.HS256)
+				.build();
 
-        JwtAuthenticationConverter converter = new JwtAuthenticationConverter();
-        converter.setJwtGrantedAuthoritiesConverter(authoritiesConverter);
-        return converter;
-    }
+		OAuth2TokenValidator<Jwt> validator = new DelegatingOAuth2TokenValidator<>(
+				JwtValidators.createDefaultWithIssuer(issuer),
+				new JwtTokenTypeValidator(tokenType));
+		decoder.setJwtValidator(validator);
+		return decoder;
+	}
 }

@@ -138,8 +138,8 @@ Job object shape (response):
 Validation rules (request body):
   postProfile    : required, not blank
   postDesc       : required, not blank, max 1000 chars
-  reqExperience  : required, >= 0
-  postTechStack  : required, at least one entry
+  reqExperience  : required (not null), >= 0
+  postTechStack  : required, at least one non-blank entry
 
 
 --- 2.1 Get all jobs ---
