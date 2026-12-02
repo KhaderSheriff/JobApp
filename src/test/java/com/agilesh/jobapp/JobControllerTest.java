@@ -22,7 +22,8 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
-import com.agilesh.jobapp.model.JobPost;
+import com.agilesh.jobapp.dto.JobPostRequestDTO;
+import com.agilesh.jobapp.dto.JobPostResponseDTO;
 import com.agilesh.jobapp.service.JobService;
 
 @SpringBootTest
@@ -46,7 +47,8 @@ class JobControllerTest {
     @Test
     @WithMockUser(username = "admin", roles = "ADMIN")
     void getAllJobs_shouldReturnOk() throws Exception {
-        List<JobPost> jobs = List.of(new JobPost(1, "Java Developer", "Backend role", 2, Arrays.asList("Java")));
+        List<JobPostResponseDTO> jobs = List.of(
+                new JobPostResponseDTO(1, "Java Developer", "Backend role", 2, Arrays.asList("Java")));
         when(service.getAllJobs()).thenReturn(jobs);
 
         mockMvc.perform(get("/api/jobs"))
@@ -57,8 +59,9 @@ class JobControllerTest {
     @Test
     @WithMockUser(username = "admin", roles = "ADMIN")
     void addJob_shouldReturnCreated() throws Exception {
-        JobPost saved = new JobPost(1, "Java Developer", "Backend role", 2, Arrays.asList("Java"));
-        when(service.addJob(any(JobPost.class))).thenReturn(saved);
+        JobPostResponseDTO saved = new JobPostResponseDTO(1, "Java Developer", "Backend role", 2,
+                Arrays.asList("Java"));
+        when(service.addJob(any(JobPostRequestDTO.class))).thenReturn(saved);
 
         String body = """
                 {
@@ -80,7 +83,7 @@ class JobControllerTest {
     @Test
     @WithMockUser(username = "admin", roles = "ADMIN")
     void updateJob_shouldReturnNotFoundWhenMissing() throws Exception {
-        when(service.updateJob(eq(99), any(JobPost.class))).thenReturn(null);
+        when(service.updateJob(eq(99), any(JobPostRequestDTO.class))).thenReturn(null);
 
         String body = """
                 {
@@ -96,5 +99,25 @@ class JobControllerTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @WithMockUser(username = "admin", roles = "ADMIN")
+    void addJob_shouldReturnBadRequestWhenInvalid() throws Exception {
+        String body = """
+                {
+                  "postProfile": "",
+                  "postDesc": "",
+                  "reqExperience": -1,
+                  "postTechStack": []
+                }
+                """;
+
+        mockMvc.perform(post("/api/jobs")
+                        .with(csrf())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.postProfile").exists());
     }
 }

@@ -4,6 +4,9 @@ import java.util.List;
 
 import org.springframework.stereotype.Service;
 
+import com.agilesh.jobapp.dto.JobPostMapper;
+import com.agilesh.jobapp.dto.JobPostRequestDTO;
+import com.agilesh.jobapp.dto.JobPostResponseDTO;
 import com.agilesh.jobapp.model.JobPost;
 import com.agilesh.jobapp.repository.JobRepo;
 
@@ -11,34 +14,33 @@ import com.agilesh.jobapp.repository.JobRepo;
 public class JobService {
 
     private final JobRepo repo;
+    private final JobPostMapper mapper;
 
-    public JobService(JobRepo repo) {
+    public JobService(JobRepo repo, JobPostMapper mapper) {
         this.repo = repo;
+        this.mapper = mapper;
     }
 
-    public List<JobPost> getAllJobs() {
-        return repo.findAll();
+    public List<JobPostResponseDTO> getAllJobs() {
+        return mapper.toResponseList(repo.findAll());
     }
 
-    public JobPost getJobById(int id) {
-        return repo.findById(id).orElse(null);
+    public JobPostResponseDTO getJobById(int id) {
+        return mapper.toResponse(repo.findById(id).orElse(null));
     }
 
-    public JobPost addJob(JobPost jobPost) {
-        jobPost.setPostId(null);
-        return repo.save(jobPost);
+    public JobPostResponseDTO addJob(JobPostRequestDTO request) {
+        JobPost saved = repo.save(mapper.toEntity(request));
+        return mapper.toResponse(saved);
     }
 
-    public JobPost updateJob(int id, JobPost jobPost) {
+    public JobPostResponseDTO updateJob(int id, JobPostRequestDTO request) {
         JobPost existing = repo.findById(id).orElse(null);
         if (existing == null) {
             return null;
         }
-        existing.setPostProfile(jobPost.getPostProfile());
-        existing.setPostDesc(jobPost.getPostDesc());
-        existing.setReqExperience(jobPost.getReqExperience());
-        existing.setPostTechStack(jobPost.getPostTechStack());
-        return repo.save(existing);
+        mapper.apply(request, existing);
+        return mapper.toResponse(repo.save(existing));
     }
 
     public boolean deleteJob(int id) {

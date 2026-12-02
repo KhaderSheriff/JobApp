@@ -13,7 +13,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.agilesh.jobapp.model.JobPost;
+import com.agilesh.jobapp.dto.JobPostRequestDTO;
+import com.agilesh.jobapp.dto.JobPostResponseDTO;
 import com.agilesh.jobapp.service.JobService;
 
 import jakarta.validation.Valid;
@@ -29,13 +30,13 @@ public class JobController {
     }
 
     @GetMapping
-    public List<JobPost> getAllJobs() {
+    public List<JobPostResponseDTO> getAllJobs() {
         return service.getAllJobs();
     }
 
     @GetMapping("/{id}")
-    public ResponseEntity<JobPost> getJobById(@PathVariable int id) {
-        JobPost job = service.getJobById(id);
+    public ResponseEntity<JobPostResponseDTO> getJobById(@PathVariable int id) {
+        JobPostResponseDTO job = service.getJobById(id);
         if (job == null) {
             return ResponseEntity.notFound().build();
         }
@@ -43,14 +44,15 @@ public class JobController {
     }
 
     @PostMapping
-    public ResponseEntity<JobPost> addJob(@Valid @RequestBody JobPost jobPost) {
-        JobPost saved = service.addJob(jobPost);
+    public ResponseEntity<JobPostResponseDTO> addJob(@Valid @RequestBody JobPostRequestDTO jobPost) {
+        JobPostResponseDTO saved = service.addJob(jobPost);
         return new ResponseEntity<>(saved, HttpStatus.CREATED);
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<JobPost> updateJob(@PathVariable int id, @Valid @RequestBody JobPost jobPost) {
-        JobPost updated = service.updateJob(id, jobPost);
+    public ResponseEntity<JobPostResponseDTO> updateJob(@PathVariable int id,
+            @Valid @RequestBody JobPostRequestDTO jobPost) {
+        JobPostResponseDTO updated = service.updateJob(id, jobPost);
         if (updated == null) {
             return ResponseEntity.notFound().build();
         }
