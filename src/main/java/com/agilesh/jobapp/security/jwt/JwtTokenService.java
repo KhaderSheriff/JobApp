@@ -2,11 +2,10 @@ package com.agilesh.jobapp.security.jwt;
 
 import java.time.Instant;
 import java.util.List;
-import java.util.UUID;
 
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
+import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.oauth2.jose.jws.MacAlgorithm;
 import org.springframework.security.oauth2.jwt.JwsHeader;
 import org.springframework.security.oauth2.jwt.JwtClaimsSet;
@@ -17,59 +16,37 @@ import org.springframework.stereotype.Service;
 @Service
 public class JwtTokenService {
 
-	private final JwtEncoder encoder;
-	private final long accessExpirationMs;
-	private final long refreshExpirationMs;
-	private final String issuer;
+    private final JwtEncoder jwtEncoder;
+    private final long accessExpirationMs;
 
-	public JwtTokenService(
-			JwtEncoder encoder,
-			@Value("${app.jwt.access-expiration-ms}") long accessExpirationMs,
-			@Value("${app.jwt.refresh-expiration-ms}") long refreshExpirationMs,
-			@Value("${app.jwt.issuer}") String issuer) {
-		this.encoder = encoder;
-		this.accessExpirationMs = accessExpirationMs;
-		this.refreshExpirationMs = refreshExpirationMs;
-		this.issuer = issuer;
-	}
+    public JwtTokenService(JwtEncoder jwtEncoder,
+            @Value("${app.jwt.access-expiration-ms}") long accessExpirationMs) {
+        this.jwtEncoder = jwtEncoder;
+        this.accessExpirationMs = accessExpirationMs;
+    }
 
-	public String generateAccessToken(Authentication authentication) {
-		return generate(authentication, TokenType.ACCESS, accessExpirationMs);
-	}
+    public String generateToken(UserDetails user) {
+        Instant now = Instant.now();
+        Instant expiresAt = now.plusMillis(accessExpirationMs);
 
-	public String generateRefreshToken(Authentication authentication) {
-		return generate(authentication, TokenType.REFRESH, refreshExpirationMs);
-	}
+        List<String> roles = user.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .map(authority -> authority.startsWith("ROLE_") ? authority.substring(5) : authority)
+                .toList();
 
-	public long getAccessExpirationSeconds() {
-		return accessExpirationMs / 1000;
-	}
+        JwtClaimsSet claims = JwtClaimsSet.builder()
+                .issuer("jobapp")
+                .issuedAt(now)
+                .expiresAt(expiresAt)
+                .subject(user.getUsername())
+                .claim("roles", roles)
+                .build();
 
-	public long getRefreshExpirationSeconds() {
-		return refreshExpirationMs / 1000;
-	}
+        JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();
+        return jwtEncoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
+    }
 
-	public long getRefreshExpirationMillis() {
-		return refreshExpirationMs;
-	}
-
-	private String generate(Authentication authentication, TokenType tokenType, long expirationMs) {
-		Instant now = Instant.now();
-		List<String> roles = authentication.getAuthorities().stream()
-				.map(GrantedAuthority::getAuthority)
-				.toList();
-
-		JwtClaimsSet claims = JwtClaimsSet.builder()
-				.issuer(issuer)
-				.issuedAt(now)
-				.expiresAt(now.plusMillis(expirationMs))
-				.subject(authentication.getName())
-				.id(UUID.randomUUID().toString())
-				.claim("roles", roles)
-				.claim("token_type", tokenType.name())
-				.build();
-
-		JwsHeader header = JwsHeader.with(MacAlgorithm.HS256).build();
-		return encoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
-	}
+    public long getAccessExpirationSeconds() {
+        return accessExpirationMs / 1000;
+    }
 }

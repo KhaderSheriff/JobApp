@@ -9,4 +9,5 @@ public class JobappApplication {
 	public static void main(String[] args) {
 		SpringApplication.run(JobappApplication.class, args);
 	}
+
 }

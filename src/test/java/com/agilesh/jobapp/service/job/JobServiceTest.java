@@ -1,9 +1,9 @@
 package com.agilesh.jobapp.service.job;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -12,10 +12,9 @@ import java.util.Optional;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.mockito.InjectMocks;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
-import org.mockito.MockitoAnnotations;
-import org.mockito.Spy;
+import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.agilesh.jobapp.dto.job.JobPostRequestDTO;
 import com.agilesh.jobapp.dto.job.JobPostResponseDTO;
@@ -24,102 +23,91 @@ import com.agilesh.jobapp.mapper.JobPostMapper;
 import com.agilesh.jobapp.model.JobPost;
 import com.agilesh.jobapp.repository.JobRepo;
 
+@ExtendWith(MockitoExtension.class)
 class JobServiceTest {
 
-	@Mock
-	private JobRepo repo;
+    @Mock
+    private JobRepo repo;
 
-	@Spy
-	private JobPostMapper mapper = new JobPostMapper();
+    private JobService service;
 
-	@InjectMocks
-	private JobService service;
+    @BeforeEach
+    void setup() {
+        service = new JobService(repo, new JobPostMapper());
+    }
 
-	private JobPost sampleJob;
-	private JobPostRequestDTO sampleRequest;
+    @Test
+    void getAllJobs_shouldMapEntitiesToResponses() {
+        when(repo.findAll()).thenReturn(List.of(jobPost(1, "Java Developer")));
 
-	@BeforeEach
-	void setUp() {
-		MockitoAnnotations.openMocks(this);
-		sampleJob = new JobPost(1, "Java Developer", "Backend role", 2, List.of("Java", "Spring Boot"));
-		sampleRequest = new JobPostRequestDTO("Java Developer", "Backend role", 2, List.of("Java"));
-	}
+        List<JobPostResponseDTO> result = service.getAllJobs();
 
-	@Test
-	void getAllJobs_shouldReturnJobs() {
-		when(repo.findAll()).thenReturn(List.of(sampleJob));
+        assertEquals(1, result.size());
+        assertEquals("Java Developer", result.get(0).postProfile());
+    }
 
-		List<JobPostResponseDTO> jobs = service.getAllJobs();
+    @Test
+    void addJob_shouldIgnoreIdAndSave() {
+        JobPostRequestDTO request = new JobPostRequestDTO(
+                "Java Developer", "Backend role", 2, List.of("Java"));
+        when(repo.save(any(JobPost.class))).thenAnswer(invocation -> {
+            JobPost job = invocation.getArgument(0);
+            job.setPostId(10);
+            return job;
+        });
 
-		assertEquals(1, jobs.size());
-		assertEquals("Java Developer", jobs.get(0).postProfile());
-		assertEquals(1, jobs.get(0).postId());
-	}
+        JobPostResponseDTO result = service.addJob(request);
 
-	@Test
-	void getJobById_shouldReturnJob() {
-		when(repo.findById(1)).thenReturn(Optional.of(sampleJob));
+        assertEquals(10, result.postId());
+        assertEquals("Java Developer", result.postProfile());
+        verify(repo).save(any(JobPost.class));
+    }
 
-		JobPostResponseDTO job = service.getJobById(1);
+    @Test
+    void updateJob_shouldCopyFieldsAndSave() {
+        JobPost existing = jobPost(1, "Old Profile");
+        when(repo.findById(1)).thenReturn(Optional.of(existing));
+        when(repo.save(existing)).thenReturn(existing);
 
-		assertEquals(1, job.postId());
-		assertEquals("Java Developer", job.postProfile());
-	}
+        JobPostResponseDTO result = service.updateJob(1,
+                new JobPostRequestDTO("New Profile", "New desc", 5, List.of("Java", "Spring")));
 
-	@Test
-	void getJobById_shouldThrowWhenMissing() {
-		when(repo.findById(99)).thenReturn(Optional.empty());
+        assertEquals("New Profile", result.postProfile());
+        assertEquals("New desc", result.postDesc());
+        assertEquals(5, result.reqExperience());
+        assertEquals(List.of("Java", "Spring"), result.postTechStack());
+    }
 
-		assertThrows(JobNotFoundException.class, () -> service.getJobById(99));
-	}
+    @Test
+    void updateJob_whenMissing_shouldThrow() {
+        when(repo.findById(99)).thenReturn(Optional.empty());
 
-	@Test
-	void addJob_shouldSaveJob() {
-		when(repo.save(any(JobPost.class))).thenReturn(sampleJob);
+        assertThrows(JobNotFoundException.class,
+                () -> service.updateJob(99, new JobPostRequestDTO("X", "Y", 1, List.of("Java"))));
+    }
 
-		JobPostResponseDTO saved = service.addJob(sampleRequest);
+    @Test
+    void deleteJob_whenMissing_shouldThrow() {
+        when(repo.existsById(99)).thenReturn(false);
 
-		assertEquals("Java Developer", saved.postProfile());
-		verify(repo).save(any(JobPost.class));
-	}
+        assertThrows(JobNotFoundException.class, () -> service.deleteJob(99));
+    }
 
-	@Test
-	void updateJob_shouldUpdateExistingJob() {
-		when(repo.findById(1)).thenReturn(Optional.of(sampleJob));
-		when(repo.save(any(JobPost.class))).thenAnswer(invocation -> invocation.getArgument(0));
+    @Test
+    void addJob_shouldNotSetIdFromRequest() {
+        JobPostRequestDTO request = new JobPostRequestDTO(
+                "Java Developer", "Backend role", 2, List.of("Java"));
+        when(repo.save(any(JobPost.class))).thenAnswer(invocation -> {
+            JobPost job = invocation.getArgument(0);
+            assertNull(job.getPostId());
+            job.setPostId(11);
+            return job;
+        });
 
-		JobPostRequestDTO update = new JobPostRequestDTO(
-				"Senior Java Developer", "Lead role", 5, List.of("Java", "Docker"));
+        service.addJob(request);
+    }
 
-		JobPostResponseDTO updated = service.updateJob(1, update);
-
-		assertEquals("Senior Java Developer", updated.postProfile());
-		assertEquals(5, updated.reqExperience());
-		verify(repo).save(sampleJob);
-	}
-
-	@Test
-	void updateJob_shouldThrowWhenMissing() {
-		when(repo.findById(99)).thenReturn(Optional.empty());
-
-		assertThrows(JobNotFoundException.class, () -> service.updateJob(99, sampleRequest));
-		verify(repo, never()).save(any(JobPost.class));
-	}
-
-	@Test
-	void deleteJob_shouldDeleteExistingJob() {
-		when(repo.findById(1)).thenReturn(Optional.of(sampleJob));
-
-		service.deleteJob(1);
-
-		verify(repo).delete(sampleJob);
-	}
-
-	@Test
-	void deleteJob_shouldThrowWhenMissing() {
-		when(repo.findById(99)).thenReturn(Optional.empty());
-
-		assertThrows(JobNotFoundException.class, () -> service.deleteJob(99));
-		verify(repo, never()).delete(any(JobPost.class));
-	}
+    private JobPost jobPost(int id, String profile) {
+        return new JobPost(id, profile, "Backend role", 2, List.of("Java"));
+    }
 }

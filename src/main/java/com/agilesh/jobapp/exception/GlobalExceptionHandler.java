@@ -7,85 +7,69 @@ import java.util.Map;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.validation.FieldError;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
-import org.springframework.web.context.request.WebRequest;
 
 import com.agilesh.jobapp.dto.error.ApiErrorDTO;
+
+import jakarta.servlet.http.HttpServletRequest;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
 
-	@ExceptionHandler(MethodArgumentNotValidException.class)
-	public ResponseEntity<ApiErrorDTO> handleValidation(
-			MethodArgumentNotValidException ex,
-			WebRequest request) {
-		Map<String, String> fieldErrors = new LinkedHashMap<>();
-		ex.getBindingResult().getFieldErrors()
-				.forEach(error -> fieldErrors.putIfAbsent(error.getField(), error.getDefaultMessage()));
+    @ExceptionHandler(MethodArgumentNotValidException.class)
+    public ResponseEntity<ApiErrorDTO> handleValidation(MethodArgumentNotValidException ex, HttpServletRequest request) {
+        Map<String, String> fieldErrors = new LinkedHashMap<>();
+        for (FieldError error : ex.getBindingResult().getFieldErrors()) {
+            fieldErrors.putIfAbsent(error.getField(), error.getDefaultMessage());
+        }
 
-		return ResponseEntity.badRequest().body(buildError(
-				HttpStatus.BAD_REQUEST,
-				"Validation failed",
-				path(request),
-				fieldErrors));
-	}
+        ApiErrorDTO body = new ApiErrorDTO(
+                LocalDateTime.now(),
+                HttpStatus.BAD_REQUEST.value(),
+                HttpStatus.BAD_REQUEST.getReasonPhrase(),
+                "Validation failed",
+                request.getRequestURI(),
+                fieldErrors);
 
-	@ExceptionHandler(HttpMessageNotReadableException.class)
-	public ResponseEntity<ApiErrorDTO> handleMalformedBody(
-			HttpMessageNotReadableException ex,
-			WebRequest request) {
-		return ResponseEntity.badRequest().body(buildError(
-				HttpStatus.BAD_REQUEST,
-				"Malformed request body",
-				path(request),
-				null));
-	}
+        return ResponseEntity.badRequest().body(body);
+    }
 
-	@ExceptionHandler(AuthenticationException.class)
-	public ResponseEntity<ApiErrorDTO> handleAuthentication(
-			AuthenticationException ex,
-			WebRequest request) {
-		return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(buildError(
-				HttpStatus.UNAUTHORIZED,
-				"Invalid username or password",
-				path(request),
-				null));
-	}
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ApiErrorDTO> handleUnreadable(HttpMessageNotReadableException ex, HttpServletRequest request) {
+        return error(HttpStatus.BAD_REQUEST, "Malformed JSON request", request);
+    }
 
-	@ExceptionHandler(InvalidRefreshTokenException.class)
-	public ResponseEntity<ApiErrorDTO> handleInvalidRefreshToken(
-			InvalidRefreshTokenException ex,
-			WebRequest request) {
-		return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body(buildError(
-				HttpStatus.UNAUTHORIZED,
-				ex.getMessage(),
-				path(request),
-				null));
-	}
+    @ExceptionHandler(BadCredentialsException.class)
+    public ResponseEntity<ApiErrorDTO> handleBadCredentials(BadCredentialsException ex, HttpServletRequest request) {
+        return error(HttpStatus.UNAUTHORIZED, "Invalid username or password", request);
+    }
 
-	@ExceptionHandler(JobNotFoundException.class)
-	public ResponseEntity<Void> handleJobNotFound(JobNotFoundException ex) {
-		return ResponseEntity.notFound().build();
-	}
+    @ExceptionHandler(AuthenticationException.class)
+    public ResponseEntity<ApiErrorDTO> handleAuthentication(AuthenticationException ex, HttpServletRequest request) {
+        return error(HttpStatus.UNAUTHORIZED, "Authentication failed", request);
+    }
 
-	private ApiErrorDTO buildError(
-			HttpStatus status,
-			String message,
-			String path,
-			Map<String, String> fieldErrors) {
-		return new ApiErrorDTO(
-				LocalDateTime.now(),
-				status.value(),
-				status.getReasonPhrase(),
-				message,
-				path,
-				fieldErrors);
-	}
+    @ExceptionHandler(JobNotFoundException.class)
+    public ResponseEntity<ApiErrorDTO> handleJobNotFound(JobNotFoundException ex, HttpServletRequest request) {
+        return error(HttpStatus.NOT_FOUND, ex.getMessage(), request);
+    }
 
-	private String path(WebRequest request) {
-		return request.getDescription(false).replace("uri=", "");
-	}
+    @ExceptionHandler(Exception.class)
+    public ResponseEntity<ApiErrorDTO> handleUnexpected(Exception ex, HttpServletRequest request) {
+        return error(HttpStatus.INTERNAL_SERVER_ERROR, "Unexpected error", request);
+    }
+
+    private ResponseEntity<ApiErrorDTO> error(HttpStatus status, String message, HttpServletRequest request) {
+        ApiErrorDTO body = new ApiErrorDTO(
+                status.value(),
+                status.getReasonPhrase(),
+                message,
+                request.getRequestURI());
+        return ResponseEntity.status(status).body(body);
+    }
 }

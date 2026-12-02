@@ -11,7 +11,6 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.agilesh.jobapp.dto.job.JobPostRequestDTO;
@@ -24,38 +23,36 @@ import jakarta.validation.Valid;
 @RequestMapping("/api/jobs")
 public class JobController {
 
-	private final JobService jobService;
+    private final JobService service;
 
-	public JobController(JobService jobService) {
-		this.jobService = jobService;
-	}
+    public JobController(JobService service) {
+        this.service = service;
+    }
 
-	@GetMapping
-	public List<JobPostResponseDTO> getAllJobs() {
-		return jobService.getAllJobs();
-	}
+    @GetMapping
+    public List<JobPostResponseDTO> getAllJobs() {
+        return service.getAllJobs();
+    }
 
-	@GetMapping("/{id}")
-	public JobPostResponseDTO getJobById(@PathVariable int id) {
-		return jobService.getJobById(id);
-	}
+    @GetMapping("/{id}")
+    public JobPostResponseDTO getJobById(@PathVariable int id) {
+        return service.getJobById(id);
+    }
 
-	@PostMapping
-	@ResponseStatus(HttpStatus.CREATED)
-	public JobPostResponseDTO addJob(@Valid @RequestBody JobPostRequestDTO request) {
-		return jobService.addJob(request);
-	}
+    @PostMapping
+    public ResponseEntity<JobPostResponseDTO> addJob(@Valid @RequestBody JobPostRequestDTO request) {
+        JobPostResponseDTO saved = service.addJob(request);
+        return new ResponseEntity<>(saved, HttpStatus.CREATED);
+    }
 
-	@PutMapping("/{id}")
-	public JobPostResponseDTO updateJob(
-			@PathVariable int id,
-			@Valid @RequestBody JobPostRequestDTO request) {
-		return jobService.updateJob(id, request);
-	}
+    @PutMapping("/{id}")
+    public JobPostResponseDTO updateJob(@PathVariable int id, @Valid @RequestBody JobPostRequestDTO request) {
+        return service.updateJob(id, request);
+    }
 
-	@DeleteMapping("/{id}")
-	public ResponseEntity<Void> deleteJob(@PathVariable int id) {
-		jobService.deleteJob(id);
-		return ResponseEntity.noContent().build();
-	}
+    @DeleteMapping("/{id}")
+    public ResponseEntity<Void> deleteJob(@PathVariable int id) {
+        service.deleteJob(id);
+        return ResponseEntity.noContent().build();
+    }
 }

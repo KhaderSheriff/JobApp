@@ -11,29 +11,25 @@ import com.agilesh.jobapp.model.JobPost;
 @Component
 public class JobPostMapper {
 
-	public JobPost toEntity(JobPostRequestDTO request) {
-		JobPost job = new JobPost();
-		apply(request, job);
-		return job;
-	}
+    public JobPost toEntity(JobPostRequestDTO request) {
+        JobPost jobPost = new JobPost();
+        jobPost.setPostProfile(request.postProfile());
+        jobPost.setPostDesc(request.postDesc());
+        jobPost.setReqExperience(request.reqExperience());
+        jobPost.setPostTechStack(request.postTechStack());
+        return jobPost;
+    }
 
-	public void apply(JobPostRequestDTO request, JobPost job) {
-		job.setPostProfile(request.postProfile());
-		job.setPostDesc(request.postDesc());
-		job.setReqExperience(request.reqExperience());
-		job.setPostTechStack(request.postTechStack());
-	}
+    public JobPostResponseDTO toResponse(JobPost jobPost) {
+        return new JobPostResponseDTO(
+                jobPost.getPostId(),
+                jobPost.getPostProfile(),
+                jobPost.getPostDesc(),
+                jobPost.getReqExperience(),
+                jobPost.getPostTechStack());
+    }
 
-	public JobPostResponseDTO toResponse(JobPost job) {
-		return new JobPostResponseDTO(
-				job.getPostId(),
-				job.getPostProfile(),
-				job.getPostDesc(),
-				job.getReqExperience(),
-				job.getPostTechStack());
-	}
-
-	public List<JobPostResponseDTO> toResponseList(List<JobPost> jobs) {
-		return jobs.stream().map(this::toResponse).toList();
-	}
+    public List<JobPostResponseDTO> toResponseList(List<JobPost> jobPosts) {
+        return jobPosts.stream().map(this::toResponse).toList();
+    }
 }
