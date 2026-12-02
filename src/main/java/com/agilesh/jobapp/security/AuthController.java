@@ -10,7 +10,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.agilesh.jobapp.dto.LoginRequestDTO;
-import com.agilesh.jobapp.dto.LoginResponseDTO;
+import com.agilesh.jobapp.token.RefreshTokenRequestDTO;
+import com.agilesh.jobapp.token.RefreshTokenService;
+import com.agilesh.jobapp.token.TokenResponseDTO;
 
 import jakarta.validation.Valid;
 
@@ -19,23 +21,30 @@ import jakarta.validation.Valid;
 public class AuthController {
 
     private final AuthenticationManager authenticationManager;
-    private final JwtTokenService tokenService;
+    private final RefreshTokenService refreshTokenService;
 
-    public AuthController(AuthenticationManager authenticationManager, JwtTokenService tokenService) {
+    public AuthController(AuthenticationManager authenticationManager, RefreshTokenService refreshTokenService) {
         this.authenticationManager = authenticationManager;
-        this.tokenService = tokenService;
+        this.refreshTokenService = refreshTokenService;
     }
 
     @PostMapping("/login")
-    public ResponseEntity<LoginResponseDTO> login(@Valid @RequestBody LoginRequestDTO request) {
+    public ResponseEntity<TokenResponseDTO> login(@Valid @RequestBody LoginRequestDTO request) {
         Authentication authentication = authenticationManager.authenticate(
                 new UsernamePasswordAuthenticationToken(request.getUsername(), request.getPassword()));
-        String token = tokenService.generateToken(authentication);
-        return ResponseEntity.ok(new LoginResponseDTO(token, "Bearer", tokenService.getExpirationSeconds()));
+        return ResponseEntity.ok(refreshTokenService.issueTokens(authentication));
+    }
+
+    @PostMapping("/refresh")
+    public ResponseEntity<TokenResponseDTO> refresh(@Valid @RequestBody RefreshTokenRequestDTO request) {
+        return ResponseEntity.ok(refreshTokenService.rotate(request.getRefreshToken()));
     }
 
     @PostMapping("/logout")
-    public ResponseEntity<Void> logout() {
+    public ResponseEntity<Void> logout(@RequestBody(required = false) RefreshTokenRequestDTO request) {
+        if (request != null) {
+            refreshTokenService.revoke(request.getRefreshToken());
+        }
         return ResponseEntity.noContent().build();
     }
 }

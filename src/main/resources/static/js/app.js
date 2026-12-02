@@ -1,5 +1,6 @@
 const apiUrl = '/api/jobs';
-const TOKEN_KEY = 'jobapp_token';
+const ACCESS_TOKEN_KEY = 'jobapp_access_token';
+const REFRESH_TOKEN_KEY = 'jobapp_refresh_token';
 
 const jobsBody = document.getElementById('jobsBody');
 const jobForm = document.getElementById('jobForm');
@@ -9,25 +10,89 @@ const saveBtn = document.getElementById('saveBtn');
 const cancelBtn = document.getElementById('cancelBtn');
 const logoutBtn = document.getElementById('logoutBtn');
 
-function getToken() {
-    return localStorage.getItem(TOKEN_KEY);
+let refreshPromise = null;
+
+function getAccessToken() {
+    return localStorage.getItem(ACCESS_TOKEN_KEY);
+}
+
+function getRefreshToken() {
+    return localStorage.getItem(REFRESH_TOKEN_KEY);
+}
+
+function setTokens(accessToken, refreshToken) {
+    if (accessToken) {
+        localStorage.setItem(ACCESS_TOKEN_KEY, accessToken);
+    }
+    if (refreshToken) {
+        localStorage.setItem(REFRESH_TOKEN_KEY, refreshToken);
+    }
+}
+
+function clearTokens() {
+    localStorage.removeItem(ACCESS_TOKEN_KEY);
+    localStorage.removeItem(REFRESH_TOKEN_KEY);
 }
 
 function redirectToLogin() {
-    localStorage.removeItem(TOKEN_KEY);
+    clearTokens();
     window.location.href = '/login.html';
 }
 
 function authHeaders(extra = {}) {
-    return { ...extra, 'Authorization': 'Bearer ' + getToken() };
+    return { ...extra, 'Authorization': 'Bearer ' + getAccessToken() };
 }
 
-function handleUnauthorized(response) {
-    if (response.status === 401 || response.status === 403) {
-        redirectToLogin();
-        return true;
+async function refreshAccessToken() {
+    if (refreshPromise) {
+        return refreshPromise;
     }
-    return false;
+
+    refreshPromise = (async () => {
+        const refreshToken = getRefreshToken();
+        if (!refreshToken) {
+            return false;
+        }
+        try {
+            const response = await fetch('/api/auth/refresh', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ refreshToken })
+            });
+            if (!response.ok) {
+                return false;
+            }
+            const data = await response.json();
+            setTokens(data.accessToken, data.refreshToken);
+            return true;
+        } catch (error) {
+            return false;
+        } finally {
+            refreshPromise = null;
+        }
+    })();
+
+    return refreshPromise;
+}
+
+async function apiFetch(url, options = {}) {
+    options.headers = authHeaders(options.headers || {});
+    let response = await fetch(url, options);
+
+    if (response.status === 401) {
+        const refreshed = await refreshAccessToken();
+        if (refreshed) {
+            options.headers = authHeaders(options.headers || {});
+            response = await fetch(url, options);
+        }
+        if (response.status === 401) {
+            redirectToLogin();
+        }
+    } else if (response.status === 403) {
+        redirectToLogin();
+    }
+
+    return response;
 }
 
 function showMessage(text, type = 'success') {
@@ -62,8 +127,7 @@ function resetForm() {
 async function loadJobs() {
     jobsBody.innerHTML = '<tr><td colspan="6">Loading...</td></tr>';
     try {
-        const response = await fetch(apiUrl, { headers: authHeaders() });
-        if (handleUnauthorized(response)) return;
+        const response = await apiFetch(apiUrl);
         if (!response.ok) {
             throw new Error('Failed to load jobs');
         }
@@ -121,13 +185,12 @@ async function saveJob(event) {
     const method = isEdit ? 'PUT' : 'POST';
 
     try {
-        const response = await fetch(url, {
+        const response = await apiFetch(url, {
             method: method,
-            headers: authHeaders({ 'Content-Type': 'application/json' }),
+            headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(data)
         });
 
-        if (handleUnauthorized(response)) return;
         if (!response.ok) {
             const text = await response.text();
             throw new Error(text || 'Failed to save job');
@@ -144,8 +207,7 @@ async function saveJob(event) {
 async function editJob(id) {
     clearMessage();
     try {
-        const response = await fetch(`${apiUrl}/${id}`, { headers: authHeaders() });
-        if (handleUnauthorized(response)) return;
+        const response = await apiFetch(`${apiUrl}/${id}`);
         if (!response.ok) {
             throw new Error('Could not load job details');
         }
@@ -170,11 +232,7 @@ async function deleteJob(id) {
 
     clearMessage();
     try {
-        const response = await fetch(`${apiUrl}/${id}`, {
-            method: 'DELETE',
-            headers: authHeaders()
-        });
-        if (handleUnauthorized(response)) return;
+        const response = await apiFetch(`${apiUrl}/${id}`, { method: 'DELETE' });
         if (!response.ok) {
             throw new Error('Failed to delete job');
         }
@@ -200,13 +258,34 @@ jobsBody.addEventListener('click', (event) => {
 jobForm.addEventListener('submit', saveJob);
 cancelBtn.addEventListener('click', () => { resetForm(); clearMessage(); });
 
-logoutBtn.addEventListener('click', () => {
-    localStorage.removeItem(TOKEN_KEY);
+logoutBtn.addEventListener('click', async () => {
+    const refreshToken = getRefreshToken();
+    try {
+        await fetch('/api/auth/logout', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ refreshToken })
+        });
+    } catch (error) {
+        // Ignore network errors; local tokens are cleared below regardless.
+    }
+    clearTokens();
     window.location.href = '/login.html?logout=true';
 });
 
-if (!getToken()) {
-    redirectToLogin();
-} else {
+async function init() {
+    if (!getAccessToken() && getRefreshToken()) {
+        const refreshed = await refreshAccessToken();
+        if (!refreshed) {
+            redirectToLogin();
+            return;
+        }
+    }
+    if (!getAccessToken()) {
+        redirectToLogin();
+        return;
+    }
     loadJobs();
 }
+
+init();

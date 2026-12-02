@@ -1,4 +1,4 @@
-package com.agilesh.jobapp.dto;
+package com.agilesh.jobapp.token;
 
 import lombok.AllArgsConstructor;
 import lombok.Data;
@@ -7,11 +7,15 @@ import lombok.NoArgsConstructor;
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
-public class LoginResponseDTO {
+public class TokenResponseDTO {
 
-    private String token;
+    private String accessToken;
+
+    private String refreshToken;
 
     private String tokenType;
 
     private long expiresIn;
+
+    private long refreshExpiresIn;
 }

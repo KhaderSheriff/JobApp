@@ -47,7 +47,8 @@
             }
 
             const data = await response.json();
-            localStorage.setItem('jobapp_token', data.token);
+            localStorage.setItem('jobapp_access_token', data.accessToken);
+            localStorage.setItem('jobapp_refresh_token', data.refreshToken);
             window.location.href = '/index.html';
         } catch (error) {
             msg.textContent = error.message;

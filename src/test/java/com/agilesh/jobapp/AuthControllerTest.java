@@ -1,9 +1,12 @@
 package com.agilesh.jobapp;
 
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.springframework.security.test.web.servlet.setup.SecurityMockMvcConfigurers.springSecurity;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+
+import java.nio.charset.StandardCharsets;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -20,6 +23,13 @@ import com.jayway.jsonpath.JsonPath;
 @SpringBootTest
 class AuthControllerTest {
 
+    private static final String LOGIN_BODY = """
+            {
+              "username": "admin",
+              "password": "admin123"
+            }
+            """;
+
     @Autowired
     private WebApplicationContext context;
 
@@ -32,22 +42,33 @@ class AuthControllerTest {
                 .build();
     }
 
-    @Test
-    void login_shouldReturnTokenWithValidCredentials() throws Exception {
-        String body = """
-                {
-                  "username": "admin",
-                  "password": "admin123"
-                }
-                """;
+    private MvcResult login() throws Exception {
+        return mockMvc.perform(post("/api/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(LOGIN_BODY))
+                .andExpect(status().isOk())
+                .andReturn();
+    }
 
+    private String tokenFrom(MvcResult result, String field) throws Exception {
+        return JsonPath.read(result.getResponse().getContentAsString(StandardCharsets.UTF_8), "$." + field);
+    }
+
+    private String refreshBody(String refreshToken) {
+        return "{\"refreshToken\":\"" + refreshToken + "\"}";
+    }
+
+    @Test
+    void login_shouldReturnAccessAndRefreshTokens() throws Exception {
         mockMvc.perform(post("/api/auth/login")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(body))
+                        .content(LOGIN_BODY))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.token").isNotEmpty())
+                .andExpect(jsonPath("$.accessToken").isNotEmpty())
+                .andExpect(jsonPath("$.refreshToken").isNotEmpty())
                 .andExpect(jsonPath("$.tokenType").value("Bearer"))
-                .andExpect(jsonPath("$.expiresIn").value(3600));
+                .andExpect(jsonPath("$.expiresIn").value(900))
+                .andExpect(jsonPath("$.refreshExpiresIn").value(604800));
     }
 
     @Test
@@ -82,23 +103,64 @@ class AuthControllerTest {
     }
 
     @Test
-    void protectedEndpoint_shouldBeAccessibleWithIssuedToken() throws Exception {
-        String body = """
-                {
-                  "username": "admin",
-                  "password": "admin123"
-                }
-                """;
+    void protectedEndpoint_shouldBeAccessibleWithAccessToken() throws Exception {
+        String accessToken = tokenFrom(login(), "accessToken");
 
-        MvcResult result = mockMvc.perform(post("/api/auth/login")
+        mockMvc.perform(get("/api/jobs").header("Authorization", "Bearer " + accessToken))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void protectedEndpoint_shouldRejectRefreshToken() throws Exception {
+        String refreshToken = tokenFrom(login(), "refreshToken");
+
+        mockMvc.perform(get("/api/jobs").header("Authorization", "Bearer " + refreshToken))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void refresh_shouldRotateAndIssueNewTokens() throws Exception {
+        String firstRefresh = tokenFrom(login(), "refreshToken");
+
+        MvcResult result = mockMvc.perform(post("/api/auth/refresh")
                         .contentType(MediaType.APPLICATION_JSON)
-                        .content(body))
+                        .content(refreshBody(firstRefresh)))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessToken").isNotEmpty())
+                .andExpect(jsonPath("$.refreshToken").isNotEmpty())
                 .andReturn();
 
-        String token = JsonPath.read(result.getResponse().getContentAsString(), "$.token");
+        String secondRefresh = tokenFrom(result, "refreshToken");
+        assertNotEquals(firstRefresh, secondRefresh);
 
-        mockMvc.perform(get("/api/jobs").header("Authorization", "Bearer " + token))
-                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(refreshBody(firstRefresh)))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void refresh_shouldRejectAccessToken() throws Exception {
+        String accessToken = tokenFrom(login(), "accessToken");
+
+        mockMvc.perform(post("/api/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(refreshBody(accessToken)))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void refresh_shouldRejectRevokedTokenAfterLogout() throws Exception {
+        String refreshToken = tokenFrom(login(), "refreshToken");
+
+        mockMvc.perform(post("/api/auth/logout")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(refreshBody(refreshToken)))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(post("/api/auth/refresh")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(refreshBody(refreshToken)))
+                .andExpect(status().isUnauthorized());
     }
 }
